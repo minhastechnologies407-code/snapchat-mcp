@@ -1,1 +1,18 @@
-//go:build !windows\n\npackage main\n\nimport (\n\t\"os\"\n\t\"syscall\"\n)\n\nfunc lockJournalFile(f *os.File) error {\n\treturn syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)\n}\n\nfunc protectTokenFile(string) error { return nil }\n\nfunc privateTokenFile(_ string, info os.FileInfo) bool {\n\treturn info.Mode().Perm()&0077 == 0\n}\n
+//go:build !windows
+
+package main
+
+import (
+	"os"
+	"syscall"
+)
+
+func lockJournalFile(f *os.File) error {
+	return syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+}
+
+func protectTokenFile(string) error { return nil }
+
+func privateTokenFile(_ string, info os.FileInfo) bool {
+	return info.Mode().Perm()&0077 == 0
+}
