@@ -20,7 +20,7 @@ test('prepares only the intended rename or self leave packet',async()=>{
 });
 test('rejects altered destinations, actors, titles, leavers and versions',async()=>{
  for(const options of [{destination:other},{actor:other},{title:'Wrong title'},{version:0},{extra:bytes(5,uuid(other))},{extra:bytes(1,uuid(other))}])await assert.rejects(validateActionPacket(packet(options),snapshot('rename')));
- await assert.rejects(validateActionPacket(packet({actor:leave',leaver:oother}),snapshot('leave')));
+ await assert.rejects(validateActionPacket(packet({action:'leave',leaver:other}),snapshot('leave')));
  await assert.rejects(validateActionPacket(packet({action:'leave'}),snapshot('rename')));
 });
 test('rejects truncated or compressed action frames',async()=>{
