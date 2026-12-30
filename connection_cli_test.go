@@ -85,7 +85,7 @@ func TestVersionDoctorAndRefreshCommands(t *testing.T) {
 		t.Fatal(out.String(), err)
 	}
 	out.Reset()
-	if err := run(context.Background(), []string{"refresh", "--data-dir", dir}, &out); err != nil {
+	if err := run(context.Background(), []string{"refresh", "--data-dir", dir}, &out); err == nil {
 		t.Fatal("refresh succeeded without credentials")
 	}
 	var failed struct {
@@ -112,6 +112,17 @@ func TestConnectionStatusAndBrowserFailure(t *testing.T) {
 	if err := run(context.Background(), []string{"status", "--data-dir", dir}, &out); err != nil {
 		t.Fatal(err)
 	}
+	var result struct {
+		Data service.SessionStatus `json:"data"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.Data.AccountID != a.ID || result.Data.State != "not_connected" || result.Data.RemoteVerified {
+		t.Fatal(result)
+	}
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(`[]`)) }))
+	defer fake.Close()
 	if err := run(context.Background(), []string{"connect", "--data-dir", dir, "--label", "new", "--cdp", fake.URL}, &out); err == nil {
 		t.Fatal("connected without a signed-in tab")
 	}
