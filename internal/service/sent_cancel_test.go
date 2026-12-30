@@ -17,7 +17,7 @@ func TestEncodeRemoveFriendsUsesFriendIDParams(t *testing.T) {
 		t.Fatal(err)
 	}
 	// params(1) -> friendId(1) -> UUID{high(1), low(2)}
-	fields := map[protowire.Number][][]byte{}
+	fields := map[protowire.Number][]byte{}
 	if err := walkFields(body, func(f wireField) error {
 		fields[f.number] = f.data
 		return nil
@@ -27,14 +27,14 @@ func TestEncodeRemoveFriendsUsesFriendIDParams(t *testing.T) {
 	if _, ok := fields[1]; !ok {
 		t.Fatal("missing params field")
 	}
-	inner := map[protowire.Number][][]byte{}
-	if err := walkFields(fields[1][0], func(f wireField) error {
+	inner := map[protowire.Number][]byte{}
+	if err := walkFields(fields[1], func(f wireField) error {
 		inner[f.number] = f.data
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
-	got, err := atlasUUID(inner[1][0])
+	got, err := atlasUUID(inner[1])
 	if err != nil || got != id {
 		t.Fatalf("friendId round trip: %q %v", got, err)
 	}
