@@ -1,1 +1,29 @@
-package service\n\nimport (\n\t\"context\"\n\t\"os/exec\"\n\t\"strings\"\n\t\"testing\"\n)\n\nfunc TestNativeCommandAvoidsWindowsArgumentLimitAndCredentialArgs(t *testing.T) {\n\tif _, err := exec.LookPath(\"node\"); err != nil {\n\t\tt.Skip(\"requires Node.js\")\n\t}\n\tsource := \"//\" + strings.Repeat(\"padding\", 6000) + \"\\nconsole.log(JSON.stringify({valid:globalThis.__qqSnapshot.test==='private-fixture'}));\"\n\tcmd := nativeCommand(context.Background(), source, t.TempDir(), []byte(`{\"test\":\"private-fixture\"}`))\n\targs := strings.Join(cmd.Args, \" \")\n\tif len(args) > 4096 || strings.Contains(args, \"private-fixture\") || strings.Contains(args, \"padding\") {\n\t\tt.Fatal(\"native source or credentials were placed on argv\")\n\t}\n\toutput, err := cmd.Output()\n\tif err != nil || strings.TrimSpace(string(output)) != `{\"valid\":true}` {\n\t\tt.Fatal(\"large native source did not execute through stdin\", err)\n\t}\n\tcmd = nativeCommand(context.Background(), source, t.TempDir(), []byte(`bad private-fixture`))\n\toutput, err = cmd.Output()\n\tif err == nil || strings.Contains(string(output), \"private-fixture\") {\n\t\tt.Fatal(\"invalid snapshot failed to produce a redacted failure\")\n\t}\n}\n
+package service
+
+import (
+	"context"
+	"os/exec"
+	"strings"
+	"testing"
+)
+
+func TestNativeCommandAvoidsWindowsArgumentLimitAndCredentialArgs(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("requires Node.js")
+	}
+	source := "//" + strings.Repeat("padding", 6000) + "\nconsole.log(JSON.stringify({valid:globalThis.__qqSnapshot.test==='private-fixture'}));"
+	cmd := nativeCommand(context.Background(), source, t.TempDir(), []byte(`{"test":"private-fixture"}`))
+	args := strings.Join(cmd.Args, " ")
+	if len(args) > 4096 || strings.Contains(args, "private-fixture") || strings.Contains(args, "padding") {
+		t.Fatal("native source or credentials were placed on argv")
+	}
+	output, err := cmd.Output()
+	if err != nil || strings.TrimSpace(string(output)) != `{"valid":true}` {
+		t.Fatal("large native source did not execute through stdin", err)
+	}
+	cmd = nativeCommand(context.Background(), source, t.TempDir(), []byte(`bad private-fixture`))
+	output, err = cmd.Output()
+	if err == nil || strings.Contains(string(output), "private-fixture") {
+		t.Fatal("invalid snapshot failed to produce a redacted failure")
+	}
+}

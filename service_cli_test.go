@@ -1,1 +1,70 @@
-package main\n\nimport (\n\t\"bytes\"\n\t\"context\"\n\t\"encoding/json\"\n\t\"os\"\n\t\"path/filepath\"\n\t\"runtime\"\n\t\"testing\"\n\n\t\"github.com/786F72/snapchat-mcp/internal/service\"\n)\n\nfunc TestServiceTokenPermissions(t *testing.T) {\n\tpath := filepath.Join(t.TempDir(), \"token\")\n\tfirst, err := tokenFile(path, true)\n\tif err != nil {\n\t\tt.Fatal(err)\n\t}\n\tsecond, err := tokenFile(path, true)\n\tif err != nil || first != second {\n\t\tt.Fatal(err)\n\t}\n\tif runtime.GOOS == \"windows\" {\n\t\t// Windows ACL rejection is covered by TestWindowsTokenACL.\n\t\treturn\n\t}\n\tif err = os.Chmod(path, 0644); err != nil {\n\t\tt.Fatal(err)\n\t}\n\tif _, err = tokenFile(path, false); err == nil {\n\t\tt.Fatal(\"public token accepted\")\n\t}\n}\nfunc TestExplicitExclusionImportMerges(t *testing.T) {\n\tctx := context.Background()\n\tdir := t.TempDir()\n\ts, err := service.Open(dir)\n\tif err != nil {\n\t\tt.Fatal(err)\n\t}\n\tdefer s.Close()\n\ta, err := s.CreateAccount(ctx, \"test\")\n\tif err != nil {\n\t\tt.Fatal(err)\n\t}\n\tif err = s.ReplaceExclusions(ctx, a.ID, []string{\"existing\"}); err != nil {\n\t\tt.Fatal(err)\n\t}\n\tpath := filepath.Join(t.TempDir(), \"import.json\")\n\tif err = os.WriteFile(path, []byte(`[\"new\",\"existing\"]`), 0600); err != nil {\n\t\tt.Fatal(err)\n\t}\n\tvar out bytes.Buffer\n\tif err = run(ctx, []string{\"import-exclusions\", \"--data-dir\", dir, \"--account\", a.ID, \"--file\", path}, &out); err != nil {\n\t\tt.Fatal(err)\n\t}\n\tids, err := s.Exclusions(ctx, a.ID)\n\tif err != nil || len(ids) != 2 {\n\t\tt.Fatal(ids, err)\n\t}\n\tout.Reset()\n\tif err = run(ctx, []string{\"api-spec\"}, &out); err != nil {\n\t\tt.Fatal(err)\n\t}\n\tif !json.Valid(out.Bytes()) {\n\t\tt.Fatal(\"invalid OpenAPI JSON\")\n\t}\n}\n
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"runtime"
+	"testing"
+
+	"github.com/786F72/snapchat-mcp/internal/service"
+)
+
+func TestServiceTokenPermissions(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "token")
+	first, err := tokenFile(path, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := tokenFile(path, true)
+	if err != nil || first != second {
+		t.Fatal(err)
+	}
+	if runtime.GOOS == "windows" {
+		// Windows ACL rejection is covered by TestWindowsTokenACL.
+		return
+	}
+	if err = os.Chmod(path, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tokenFile(path, false); err == nil {
+		t.Fatal("public token accepted")
+	}
+}
+func TestExplicitExclusionImportMerges(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	s, err := service.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	a, err := s.CreateAccount(ctx, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.ReplaceExclusions(ctx, a.ID, []string{"existing"}); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "import.json")
+	if err = os.WriteFile(path, []byte(`["new","existing"]`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err = run(ctx, []string{"import-exclusions", "--data-dir", dir, "--account", a.ID, "--file", path}, &out); err != nil {
+		t.Fatal(err)
+	}
+	ids, err := s.Exclusions(ctx, a.ID)
+	if err != nil || len(ids) != 2 {
+		t.Fatal(ids, err)
+	}
+	out.Reset()
+	if err = run(ctx, []string{"api-spec"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !json.Valid(out.Bytes()) {
+		t.Fatal("invalid OpenAPI JSON")
+	}
+}

@@ -1,1 +1,30 @@
-package main\n\nimport (\n\t\"path/filepath\"\n\t\"testing\"\n\n\t\"golang.org/x/sys/windows\"\n)\n\nfunc TestWindowsTokenACL(t *testing.T) {\n\tpath := filepath.Join(t.TempDir(), \"token\")\n\tif _, err := tokenFile(path, true); err != nil {\n\t\tt.Fatal(err)\n\t}\n\tsd, err := windows.SecurityDescriptorFromString(\"D:P(A;;FA;;;WD)\")\n\tif err != nil {\n\t\tt.Fatal(err)\n\t}\n\tdacl, _, err := sd.DACL()\n\tif err != nil {\n\t\tt.Fatal(err)\n\t}\n\tif err = windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, dacl, nil); err != nil {\n\t\tt.Fatal(err)\n\t}\n\tdefer protectTokenFile(path)\n\tif _, err = tokenFile(path, false); err == nil {\n\t\tt.Fatal(\"public token accepted\")\n\t}\n}\n
+package main
+
+import (
+	"path/filepath"
+	"testing"
+
+	"golang.org/x/sys/windows"
+)
+
+func TestWindowsTokenACL(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "token")
+	if _, err := tokenFile(path, true); err != nil {
+		t.Fatal(err)
+	}
+	sd, err := windows.SecurityDescriptorFromString("D:P(A;;FA;;;WD)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dacl, _, err := sd.DACL()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, dacl, nil); err != nil {
+		t.Fatal(err)
+	}
+	defer protectTokenFile(path)
+	if _, err = tokenFile(path, false); err == nil {
+		t.Fatal("public token accepted")
+	}
+}
