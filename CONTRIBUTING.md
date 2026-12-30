@@ -30,3 +30,7 @@ The native worker, runtime JS, and WASM are pinned together. Update URLs/hashes
 after inspecting their interfaces. Each delegate needs a distinct object: Djinni
 stores native proxy identity on it. Sharing a Proxy target across interfaces
 caused the original snap preparation memory fault.
+
+For runtime changes, check packet/media contracts, offline native behavior,
+authenticated preparation, and an explicitly authorized live test of the changed
+sending path. Record which destinations and media types were verified.
