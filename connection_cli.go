@@ -1,1 +1,1 @@
-connection_cli.go
+https://raw.githubusercontent.com/786F72/snapchat-mcp/main/connection_cli.go
