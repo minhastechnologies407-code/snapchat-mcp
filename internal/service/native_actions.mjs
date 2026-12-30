@@ -12,12 +12,12 @@ export async function validateActionPacket(request,snapshot) {
  if(bytes.length<5||bytes.length>1048576||bytes[0]!==0||new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(1)!==bytes.length-5)throw Error('invalid action frame');
  const fields=protoFields(bytes.subarray(5)),action=snapshot.action;
  const expectedField={'groups.rename':4,'groups.leave':6}[action];
- if(!expectedField||[...fields.keys()].some(k=>![1,2,3,expectedField].includes(k)||[...fields.values()].some(v=>v.length!==1)))throw Error('unexpected group action');
+ if(!expectedField||[...fields.keys()].some(k=>![1,2,3,expectedField].includes(k))||[...fields.values()].some(v=>v.length!==1))throw Error('unexpected group action');
  actionUUID(fields.get(1)?.[0],snapshot.conversation_id);
  const resolution=fields.get(2)?.[0],version=fields.get(3)?.[0];
  if(typeof resolution!=='bigint'||resolution<=0n||typeof version!=='bigint'||version<=0n||!(fields.get(expectedField)?.[0] instanceof Uint8Array))throw Error('missing action resolution or version');
  const update=protoFields(fields.get(expectedField)[0]);
- if([...update.keys()].some(k=>!(action==='groups.rename'?[1,2,3]:[1,2]).includes(k)||[...update.values()].some(v=>v.length!==1)))throw Error('unexpected action fields');
+ if([...update.keys()].some(k=>!(action==='groups.rename'?[1,2,3]:[1,2]).includes(k))||[...update.values()].some(v=>v.length!==1))throw Error('unexpected action fields');
  actionUUID(update.get(1)?.[0],snapshot.user_id);
  if(action==='groups.rename'&&(!(update.get(3)?.[0] instanceof Uint8Array)||Buffer.from(update.get(3)[0]).toString('utf8')!==snapshot.title))throw Error('unexpected group title');
  if(action==='groups.leave')actionUUID(update.get(2)?.[0],snapshot.user_id);
