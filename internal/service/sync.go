@@ -1,1 +1,110 @@
-package service\n\nimport (\n\t\"encoding/base64\"\n\t\"encoding/binary\"\n\t\"encoding/hex\"\n\t\"fmt\"\n\t\"strconv\"\n\t\"strings\"\n\n\t\"github.com/0xzer/snapper/protos\"\n\t\"google.golang.org/protobuf/proto\"\n)\n\ntype Conversation struct {\n\tID           string   `json:\"id\"`\n\tType         string   `json:\"type\"`\n\tParticipants []string `json:\"participants\"`\n\tTitle        string   `json:\"title,omitempty\"`\n\tVersion      int64    `json:\"version\"`\n\tLastEventAt  int64    `json:\"last_event_at,omitempty\"`\n}\n\nfunc uuidString(v *protos.UUID) string {\n\tif v == nil || len(v.EncodedId) != 16 {\n\t\treturn \"\"\n\t}\n\ts := hex.EncodeToString(v.EncodedId)\n\treturn s[:8] + \"-\" + s[8:12] + \"-\" + s[12:16] + \"-\" + s[16:20] + \"-\" + s[20:]\n}\nfunc grpcPayload(encoded string) ([]byte, error) {\n\tbody, err := base64.StdEncoding.DecodeString(encoded)\n\tif err != nil || len(body) > 4<<20 {\n\t\treturn nil, fmt.Errorf(\"invalid sync frame\")\n\t}\n\tframes := [][]byte{}\n\ttrailerSeen := false\n\tfor len(body) > 0 {\n\t\tif len(body) < 5 {\n\t\t\treturn nil, fmt.Errorf(\"truncated gRPC frame\")\n\t\t}\n\t\tflag := body[0]\n\t\tsize := int(binary.BigEndian.Uint32(body[1:5]))\n\t\tbody = body[5:]\n\t\tif size > len(body) {\n\t\t\treturn nil, fmt.Errorf(\"truncated gRPC payload\")\n\t\t}\n\t\tpayload := body[:size]\n\t\tbody = body[size:]\n\t\tswitch flag {\n\t\tcase 0:\n\t\t\tif trailerSeen {\n\t\t\t\treturn nil, fmt.Errorf(\"data after gRPC trailers\")\n\t\t\t}\n\t\t\tframes = append(frames, payload)\n\t\tcase 128:\n\t\t\ttrailerSeen = true\n\t\t\tcode := -1\n\t\t\tfor _, line := range strings.Split(string(payload), \"\\r\\n\") {\n\t\t\t\tk, v, ok := strings.Cut(line, \":\")\n\t\t\t\tif ok && strings.EqualFold(strings.TrimSpace(k), \"grpc-status\") {\n\t\t\t\t\tcode, err = strconv.Atoi(strings.TrimSpace(v))\n\t\t\t\t\tif err != nil {\n\t\t\t\t\t\treturn nil, fmt.Errorf(\"invalid gRPC status\")\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t}\n\t\t\tif code != 0 {\n\t\t\t\treturn nil, fmt.Errorf(\"gRPC sync rejected\")\n\t\t\t}\n\t\tdefault:\n\t\t\treturn nil, fmt.Errorf(\"unsupported gRPC frame\")\n\t\t}\n\t}\n\tif !trailerSeen || len(frames) != 1 {\n\t\treturn nil, fmt.Errorf(\"expected one successful gRPC response\")\n\t}\n\treturn frames[0], nil\n}\n\nfunc syncMetadata(encoded string) ([]Conversation, error) {\n\tpayload, err := grpcPayload(encoded)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\n\tvar response protos.SyncConversationsResponse\n\tif err = proto.Unmarshal(payload, &response); err != nil {\n\t\treturn nil, fmt.Errorf(\"incompatible sync protobuf\")\n\t}\n\tout := []Conversation{}\n\tfor _, entry := range response.GetConversations() {\n\t\tif entry.GetIsDeleted() || entry.GetHideFromSendtoAndSearch() {\n\t\t\tcontinue\n\t\t}\n\t\tc := Conversation{LastEventAt: entry.GetLastEventTimestamp(), ID: uuidString(entry.GetVersionInfo().GetConversationId()), Type: entry.GetType().String(), Version: entry.GetVersionInfo().GetConversationVersion(), Participants: []string{}}\n\t\tif c.ID == \"\" {\n\t\t\treturn nil, fmt.Errorf(\"incompatible conversation identifier\")\n\t\t}\n\t\tfor _, p := range entry.GetParticipants() {\n\t\t\tid := uuidString(p)\n\t\t\tif id == \"\" {\n\t\t\t\treturn nil, fmt.Errorf(\"incompatible participant identifier\")\n\t\t\t}\n\t\t\tc.Participants = append(c.Participants, id)\n\t\t}\n\t\tout = append(out, c)\n\t}\n\treturn out, nil\n}\n"}]}}]><|end|><<|start|>start|>run_integration_tools to=assistant<<|channel|>channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<|channel<<|end|>constrain<|message|>>assistant<|channel<|channel|>>analysis<|message<|message|>{
+package service
+
+import (
+	"encoding/base64"
+	"encoding/binary"
+	"encoding/hex"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/0xzer/snapper/protos"
+	"google.golang.org/protobuf/proto"
+)
+
+type Conversation struct {
+	ID           string   `json:"id"`
+	Type         string   `json:"type"`
+	Participants []string `json:"participants"`
+	Title        string   `json:"title,omitempty"`
+	Version      int64    `json:"version"`
+	LastEventAt  int64    `json:"last_event_at,omitempty"`
+}
+
+func uuidString(v *protos.UUID) string {
+	if v == nil || len(v.EncodedId) != 16 {
+		return ""
+	}
+	s := hex.EncodeToString(v.EncodedId)
+	return s[:8] + "-" + s[8:12] + "-" + s[12:16] + "-" + s[16:20] + "-" + s[20:]
+}
+func grpcPayload(encoded string) ([]byte, error) {
+	body, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil || len(body) > 4<<20 {
+		return nil, fmt.Errorf("invalid sync frame")
+	}
+	frames := [][]byte{}
+	trailerSeen := false
+	for len(body) > 0 {
+		if len(body) < 5 {
+			return nil, fmt.Errorf("truncated gRPC frame")
+		}
+		flag := body[0]
+		size := int(binary.BigEndian.Uint32(body[1:5]))
+		body = body[5:]
+		if size > len(body) {
+			return nil, fmt.Errorf("truncated gRPC payload")
+		}
+		payload := body[:size]
+		body = body[size:]
+		switch flag {
+		case 0:
+			if trailerSeen {
+				return nil, fmt.Errorf("data after gRPC trailers")
+			}
+			frames = append(frames, payload)
+		case 128:
+			trailerSeen = true
+			code := -1
+			for _, line := range strings.Split(string(payload), "\r\n") {
+				k, v, ok := strings.Cut(line, ":")
+				if ok && strings.EqualFold(strings.TrimSpace(k), "grpc-status") {
+					code, err = strconv.Atoi(strings.TrimSpace(v))
+					if err != nil {
+						return nil, fmt.Errorf("invalid gRPC status")
+					}
+				}
+			}
+			if code != 0 {
+				return nil, fmt.Errorf("gRPC sync rejected")
+			}
+		default:
+			return nil, fmt.Errorf("unsupported gRPC frame")
+		}
+	}
+	if !trailerSeen || len(frames) != 1 {
+		return nil, fmt.Errorf("expected one successful gRPC response")
+	}
+	return frames[0], nil
+}
+
+func syncMetadata(encoded string) ([]Conversation, error) {
+	payload, err := grpcPayload(encoded)
+	if err != nil {
+		return nil, err
+	}
+
+	var response protos.SyncConversationsResponse
+	if err = proto.Unmarshal(payload, &response); err != nil {
+		return nil, fmt.Errorf("incompatible sync protobuf")
+	}
+	out := []Conversation{}
+	for _, entry := range response.GetConversations() {
+		if entry.GetIsDeleted() || entry.GetHideFromSendtoAndSearch() {
+			continue
+		}
+		c := Conversation{LastEventAt: entry.GetLastEventTimestamp(), ID: uuidString(entry.GetVersionInfo().GetConversationId()), Type: entry.GetType().String(), Version: entry.GetVersionInfo().GetConversationVersion(), Participants: []string{}}
+		if c.ID == "" {
+			return nil, fmt.Errorf("incompatible conversation identifier")
+		}
+		for _, p := range entry.GetParticipants() {
+			id := uuidString(p)
+			if id == "" {
+				return nil, fmt.Errorf("incompatible participant identifier")
+			}
+			c.Participants = append(c.Participants, id)
+		}
+		out = append(out, c)
+	}
+	return out, nil
+}
