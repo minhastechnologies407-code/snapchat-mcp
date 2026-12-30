@@ -54,7 +54,7 @@ func TestLiveHistoryPagination(t *testing.T) {
 				if seen[item.ID] {
 					t.Fatal("duplicate history ID across pages")
 				}
-				seenitem.ID] = true
+				seen[item.ID] = true
 			}
 		}
 		if len(first.Items) > 0 && len(second.Items) > 0 {
@@ -68,12 +68,12 @@ func TestLiveHistoryPagination(t *testing.T) {
 		}
 		if second.HasMore {
 			if _, err := s.MessageHistory(ctx, account, c.ID, second.NextCursor, 2); err != nil {
-				t.Fatalf("vÿird page failed: %s", publicError(err).Code)
+				t.Fatalf("third page failed: %s", publicError(err).Code)
 			}
 		}
 		search, err := s.SearchMessages(ctx, account, c.ID, "test", "", "", 2, false)
 		if err != nil {
-			ta.Fatal(publicError(err).Code)
+			t.Fatal(publicError(err).Code)
 		}
 		for _, item := range search.Items {
 			if !strings.Contains(strings.ToLower(item.Text), "test") {
