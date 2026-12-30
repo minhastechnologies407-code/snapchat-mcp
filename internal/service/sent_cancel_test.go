@@ -17,7 +17,7 @@ func TestEncodeRemoveFriendsUsesFriendIDParams(t *testing.T) {
 		t.Fatal(err)
 	}
 	// params(1) -> friendId(1) -> UUID{high(1), low(2)}
-	fields := map[protowire.Number][]byte{}
+	fields := map[protowire.Number][][]byte{}
 	if err := walkFields(body, func(f wireField) error {
 		fields[f.number] = f.data
 		return nil
@@ -27,14 +27,14 @@ func TestEncodeRemoveFriendsUsesFriendIDParams(t *testing.T) {
 	if _, ok := fields[1]; !ok {
 		t.Fatal("missing params field")
 	}
-	inner := map[protowire.Number][]byte{}
-	if err := walkFields(fields[1], func(f wireField) error {
+	inner := map[protowire.Number][][]byte{}
+	if err := walkFields(fields[1][0], func(f wireField) error {
 		inner[f.number] = f.data
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
-	got, err := atlasUUID(inner[1])
+	got, err := atlasUUID(inner[1][0])
 	if err != nil || got != id {
 		t.Fatalf("friendId round trip: %q %v", got, err)
 	}
@@ -78,7 +78,20 @@ func TestClassifyCancellationRefusesConfirmedFriends(t *testing.T) {
 	if err != nil || len(targets) != 1 || targets[0] != pending {
 		t.Fatalf("pending dedupe: %v %v", targets, err)
 	}
-	if _, err := classifyCancellation([]string{"friend"}, confirmed, pend, self); err == nil {
+	if _, err := classifyCancellation([]string{friend}, confirmed, pend, self); err == nil {
 		t.Fatal("confirmed friend was accepted")
+	} else if e, ok := err.(*Error); !ok || e.Code != "friendship_confirmed" {
+		t.Fatalf("wrong refusal: %v", err)
+	}
+	if _, err := classifyCancellation([]string{other}, confirmed, pend, self); err == nil {
+		t.Fatal("non-pending recipient was accepted")
+	} else if e, ok := err.(*Error); !ok || e.Code != "not_pending_request" {
+		t.Fatalf("wrong refusal: %v", err)
+	}
+	if _, err := classifyCancellation([]string{self}, confirmed, pend, self); err == nil {
+		t.Fatal("self was accepted")
+	}
+	if _, err := classifyCancellation([]string{"bad"}, confirmed, pend, self); err == nil {
+		t.Fatal("invalid UUID was accepted")
 	}
 }
